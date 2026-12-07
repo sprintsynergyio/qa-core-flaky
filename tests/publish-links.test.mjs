@@ -2,19 +2,22 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
 
-const BANNED = ['sprintsynergyhq', 'sdet-muhammadusman'];
-
 /**
- * Names that must not ship in the next npm publish.
- * A hit means the check fails.
+ * Old GitHub org paths and the old LinkedIn slug must not ship.
+ * The live X account is still @sprintsynergyhq, so that handle is allowed.
  */
 export function findOldPublishLinks(text) {
-  return BANNED.filter((banned) => text.includes(banned));
+  const hits = [];
+  if (/github\.com\/sprintsynergyhq|raw\.githubusercontent\.com\/sprintsynergyhq/.test(text)) {
+    hits.push('sprintsynergyhq');
+  }
+  if (text.includes('sdet-muhammadusman')) hits.push('sdet-muhammadusman');
+  return hits;
 }
 
 const shipped = ['README.md', 'package.json', 'CHANGELOG.md', 'LICENSE'];
 
-test('files npm publishes have no old sprintsynergyhq or sdet-muhammadusman links', () => {
+test('files npm publishes have no old GitHub org or LinkedIn path', () => {
   for (const file of shipped) {
     const text = fs.readFileSync(file, 'utf8');
     assert.deepEqual(findOldPublishLinks(text), [], file);
@@ -27,11 +30,13 @@ test('files npm publishes have no old sprintsynergyhq or sdet-muhammadusman link
   const readme = fs.readFileSync('README.md', 'utf8');
   assert.equal(readme.includes('https://github.com/sprintsynergyio/qa-core-flaky.git'), true);
   assert.equal(readme.includes('raw.githubusercontent.com/sprintsynergyio/qa-core-flaky/'), true);
-  assert.equal(readme.includes('https://x.com/sprintsynergyio'), true);
-  assert.equal(readme.includes('@sprintsynergyio'), true);
+  assert.equal(readme.includes('https://x.com/sprintsynergyhq'), true);
+  assert.equal(readme.includes('@sprintsynergyhq'), true);
+  assert.equal(readme.includes('https://x.com/sprintsynergyio'), false);
+  assert.equal(readme.includes('@sprintsynergyio'), false);
 });
 
-test('the old-link check fails on the five links published in 0.1.2', () => {
+test('the old-link check fails on the five GitHub links published in 0.1.2', () => {
   const published = [
     'https://raw.githubusercontent.com/sprintsynergyhq/qa-core-flaky/main/examples/triage.png',
     'https://raw.githubusercontent.com/sprintsynergyhq/qa-core-flaky/main/examples/triage-dark.png',
@@ -44,6 +49,7 @@ test('the old-link check fails on the five links published in 0.1.2', () => {
     assert.deepEqual(findOldPublishLinks(link), ['sprintsynergyhq'], link);
   }
   assert.deepEqual(findOldPublishLinks('https://github.com/sprintsynergyio/qa-core-flaky.git'), []);
+  assert.deepEqual(findOldPublishLinks('https://x.com/sprintsynergyhq'), []);
   assert.deepEqual(findOldPublishLinks('https://linkedin.com/in/sardar-usman'), []);
   assert.deepEqual(findOldPublishLinks('https://linkedin.com/in/sdet-muhammadusman'), ['sdet-muhammadusman']);
 });
