@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **Fixed:** README and package.json links that still named the previous GitHub org, the previous X account, or the previous LinkedIn path now use `sprintsynergyio` and `sardar-usman`. The five image and clone links from the 0.1.2 npm README already point at `github.com/sprintsynergyio`. The X links point at `@sprintsynergyio`. The contributor URL is `https://linkedin.com/in/sardar-usman`. The next npm publish does not carry the old links.
+- **Fixed:** README and package.json links that still named the previous GitHub org or the previous LinkedIn path now use `sprintsynergyio` and `sardar-usman`. The five image and clone links from the 0.1.2 npm README already point at `github.com/sprintsynergyio`. The X links stay at `@sprintsynergyhq`, the live company account. The contributor URL is `https://linkedin.com/in/sardar-usman`. The next npm publish does not carry the old GitHub org or LinkedIn path.
 
 ## 0.1.2 - 2026-11-03
 
