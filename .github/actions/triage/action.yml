@@ -1,0 +1,39 @@
+name: Triage
+description: Run qa-core-flaky triage on a test report and post or update one pull request comment.
+
+inputs:
+  report:
+    description: Playwright JSON or JUnit report, relative to the workspace.
+    required: true
+  token:
+    description: Token that can read and write pull request comments.
+    required: true
+  fail-on:
+    description: findings exits 2 when the report has entries. never exits 0 after the files are written.
+    required: false
+    default: findings
+  out-dir:
+    description: Directory for triage.json, triage.md, and the history file parent when needed.
+    required: false
+    default: .qa-core-flaky
+  history:
+    description: Optional history file passed to triage as --history.
+    required: false
+    default: ''
+  comment:
+    description: Post or update the pull request comment. Set to false to skip it.
+    required: false
+    default: 'true'
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        INPUT_REPORT: ${{ inputs.report }}
+        INPUT_TOKEN: ${{ inputs.token }}
+        INPUT_FAIL_ON: ${{ inputs.fail-on }}
+        INPUT_OUT_DIR: ${{ inputs.out-dir }}
+        INPUT_HISTORY: ${{ inputs.history }}
+        INPUT_COMMENT: ${{ inputs.comment }}
+      run: node "$GITHUB_ACTION_PATH/run.mjs"

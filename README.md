@@ -160,6 +160,31 @@ Each test becomes a record with a stable id, a file path, a project name, a titl
 
 `npx qa-core-flaky --help` lists every option. The details for each command are in [Quick Start](#quick-start) and the docs linked there.
 
+## GitHub Action
+
+`.github/actions/triage` runs `triage` on a report and posts one pull request comment. A later run updates that comment. The comment starts with `<!-- qa-core-flaky-triage -->`, and that marker is how the next run finds it. Comments without the marker are left alone.
+
+```yaml
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  triage:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - uses: sprintsynergyio/qa-core-flaky/.github/actions/triage@v0.2.0
+        with:
+          report: playwright-report/results.json
+          token: ${{ github.token }}
+```
+
+`fail-on` defaults to `findings`, so the job exits 2 when the report has entries. `fail-on: never` writes the report and the comment and exits 0. This repository's `.github/workflows/triage.yml` uses `never` on a fixture that has entries, so that demo job stays green. A missing token, a GitHub error, or an empty report exits 1.
+
 ## HTML Report
 
 `--html` writes `triage.html` in `--out-dir`, beside `triage.json` and `triage.md`. `rerun` accepts the same flag when it writes a triage report.
