@@ -165,7 +165,22 @@ function checkedCounts(entry: TriageEntry): CheckedCounts {
       }
     }
   }
+  assertHistory(entry);
   return { total, failed, passed, runsSeen, reruns };
+}
+
+function assertHistory(entry: TriageEntry): void {
+  const history = entry.history;
+  if (!history || history.historyRuns === undefined) return;
+  requireCount(history.historyRuns, 'history.historyRuns');
+  requireCount(history.flakeRuns, 'history.flakeRuns');
+  requireCount(history.days, 'history.days');
+  if (typeof history.flakeRate !== 'number' || !Number.isFinite(history.flakeRate)) {
+    throw new Error('history.flakeRate must be a finite number');
+  }
+  if (history.trend !== 'up' && history.trend !== 'down' && history.trend !== 'flat') {
+    throw new Error('history.trend must be up, down, or flat');
+  }
 }
 
 function requireCount(value: unknown, field: string): number {
@@ -207,6 +222,7 @@ function renderBody(report: TriageReport, counts: readonly CheckedCounts[], vers
       '<main>',
       renderSummary(report),
       renderCauses(report),
+      renderHistorySummary(report),
       renderTests(report, counts, fit),
       '</main>',
       `<footer class="footer"><p>${footerLine(version)}</p></footer>`,
@@ -315,6 +331,17 @@ function card(label: string, key: string, count: number): string {
   return `<article class="card${zero}"><p class="card-label">${escapeHtml(label)}</p><p class="card-value" data-summary="${escapeHtml(key)}">${count}</p></article>`;
 }
 
+function renderHistorySummary(report: TriageReport): string {
+  const summary = report.historySummary;
+  if (!summary) return '';
+  const newly = summary.newlyFlaky.length;
+  const fixed = summary.fixed.length;
+  const lines = [`<p>Newly flaky: ${newly}. Fixed: ${fixed}.</p>`];
+  if (newly > 0) lines.push(`<p>Newly flaky tests: ${escapeHtml(summary.newlyFlaky.join(', '))}.</p>`);
+  if (fixed > 0) lines.push(`<p>Fixed tests: ${escapeHtml(summary.fixed.join(', '))}.</p>`);
+  return `<section aria-labelledby="history-heading"><h2 id="history-heading">History</h2>${lines.join('')}</section>`;
+}
+
 function renderCauses(report: TriageReport): string {
   const counts = causeCounts(report);
   if (report.entries.length === 0) {
@@ -367,7 +394,16 @@ function renderEntry(entry: TriageEntry, counts: CheckedCounts | undefined, fit:
   const parts = splitId(entry.id);
   const title = `<b>${escapeHtml(parts.title)}</b>`;
   const meta = parts.meta ? `<small>${escapeHtml(parts.meta)}</small>` : '';
-  return `<tbody data-test="${escapeHtml(entry.id)}" data-v="${escapeHtml(entry.verdict)}" data-c="${escapeHtml(cause)}" data-k="${escapeHtml(entry.confidence)}" data-f="${counts.failed}" data-n="${counts.total}" data-r="${counts.runsSeen}"><tr><th scope="row">${title}${meta}</th><td data-label="Verdict"><i class="${badge}">${escapeHtml(verdictLabel(entry.verdict))}</i></td><td data-label="Cause">${escapeHtml(causeLabel(cause))}</td><td data-label="Confidence">${escapeHtml(confidenceLabel(entry.confidence))}</td><td data-label="Attempts">${counts.failed}/${counts.total}</td><td data-label="Runs Seen">${counts.runsSeen}</td></tr><tr><td colspan="6"><details><summary>Details</summary>${renderDetail(entry, counts, fit)}</details></td></tr></tbody>`;
+  const trend = trendMark(entry);
+  return `<tbody data-test="${escapeHtml(entry.id)}" data-v="${escapeHtml(entry.verdict)}" data-c="${escapeHtml(cause)}" data-k="${escapeHtml(entry.confidence)}" data-f="${counts.failed}" data-n="${counts.total}" data-r="${counts.runsSeen}"${trend.attr}><tr><th scope="row">${title}${meta}</th><td data-label="Verdict"><i class="${badge}">${escapeHtml(verdictLabel(entry.verdict))}</i>${trend.badge}</td><td data-label="Cause">${escapeHtml(causeLabel(cause))}</td><td data-label="Confidence">${escapeHtml(confidenceLabel(entry.confidence))}</td><td data-label="Attempts">${counts.failed}/${counts.total}</td><td data-label="Runs Seen">${counts.runsSeen}${trend.cell}</td></tr><tr><td colspan="6"><details><summary>Details</summary>${renderDetail(entry, counts, fit)}</details></td></tr></tbody>`;
+}
+
+function trendMark(entry: TriageEntry): { attr: string; badge: string; cell: string } {
+  const trend = entry.history?.trend;
+  if (trend !== 'up' && trend !== 'down' && trend !== 'flat') return { attr: '', badge: '', cell: '' };
+  const signal = entry.history?.signal;
+  const badge = signal === 'newly-flaky' ? '<i class="b3">Newly Flaky</i>' : '';
+  return { attr: ` data-trend="${trend}"`, badge, cell: ` <small>${trend}</small>` };
 }
 
 function splitId(id: string): { title: string; meta: string } {
@@ -411,6 +447,8 @@ function renderDetail(entry: TriageEntry, counts: CheckedCounts, fit: ProposalFi
     `<b>Attempts</b><p>Total ${counts.total}, failed ${counts.failed}, passed ${counts.passed}. Same code for a pass and a fail: ${sameCode}.</p>`,
   );
   if (counts.runsSeen > 1) parts.push(`<p>Seen In ${counts.runsSeen} Runs</p>`);
+  const historyLine = historyText(entry);
+  if (historyLine) parts.push(`<p data-flake-rate="${entry.history.flakeRate}">${escapeHtml(historyLine)}</p>`);
   parts.push(`<p>Review Status: ${escapeHtml(entry.review.status)}.${renderProposal(entry, fit)}</p>`);
   return parts.join('');
 }
@@ -460,6 +498,21 @@ function proposalNote(report: TriageReport): string {
   }
   if (labels.length === 0) return '';
   return `<p class="note">${escapeHtml(labels.join(' '))}</p>`;
+}
+
+function historyText(entry: TriageEntry): string {
+  const history = entry.history;
+  if (history?.historyRuns === undefined || history.flakeRuns === undefined || history.days === undefined || !history.trend) {
+    return '';
+  }
+  const days = history.days === 0 ? '' : ` over ${history.days} ${history.days === 1 ? 'day' : 'days'}`;
+  const signal =
+    history.signal === 'newly-flaky' ? ' Newly flaky.' : history.signal === 'fixed' ? ' Fixed.' : '';
+  const commit =
+    history.firstFailingCommit && /^[0-9a-fA-F]{7,40}$/.test(history.firstFailingCommit)
+      ? ` First failing commit: ${history.firstFailingCommit.slice(0, 7)}.`
+      : '';
+  return `Flake rate ${history.flakeRuns} of ${history.historyRuns} runs${days}. Trend ${history.trend}.${signal}${commit}`;
 }
 
 function renderNextStep(nextStep: string): string {

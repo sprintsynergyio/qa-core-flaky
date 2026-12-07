@@ -62,14 +62,50 @@ export type TriageAttempts = {
   sameCommit: boolean;
 };
 
+/** Direction of the flake rate. The older half of history runs is compared with the newer half. */
+export type FlakeTrend = 'up' | 'down' | 'flat';
+
 /**
- * History is filled by a later version.
- * `runsSeen` is the number of input records for this test id.
- * `firstFailingCommit` is always null here.
+ * `newly-flaky` means every earlier counted run passed and this run did not.
+ * `fixed` means the previous counted run was flaky or failed and this run passed.
+ */
+export type FlakeSignal = 'newly-flaky' | 'fixed';
+
+/**
+ * Counts from a history file for one test id.
+ * Skipped runs are not counted. `flakeRate` is `flakeRuns / historyRuns`,
+ * rounded to 4 decimal places, or 0 when there are no counted runs.
+ */
+export type TestHistoryStats = {
+  historyRuns: number;
+  flakeRuns: number;
+  flakeRate: number;
+  days: number;
+  trend: FlakeTrend;
+  signal: FlakeSignal | null;
+  firstFailingCommit: string | null;
+};
+
+/**
+ * `runsSeen` is the number of input records for this test id in this command.
+ * `firstFailingCommit` is null unless `--history` recorded a failing commit SHA.
+ * The other fields are present only when triage was run with `--history`.
  */
 export type TriageHistory = {
   runsSeen: number;
-  firstFailingCommit: null;
+  firstFailingCommit: string | null;
+  historyRuns?: number;
+  flakeRuns?: number;
+  flakeRate?: number;
+  days?: number;
+  trend?: FlakeTrend;
+  signal?: FlakeSignal | null;
+};
+
+/** Test ids from the history file, sorted. Present only with `--history`. */
+export type TriageHistorySummary = {
+  newlyFlaky: string[];
+  fixed: string[];
 };
 
 export type TriageReview = {
@@ -153,7 +189,7 @@ export type TriageEntry = {
   evidence: string[];
   /** Attempt counts. */
   attempts: TriageAttempts;
-  /** Placeholder history. See `TriageHistory`. */
+  /** Runs in this command, plus history fields when `--history` was set. See `TriageHistory`. */
   history: TriageHistory;
   /** Fix text for the primary rule id. It never says to only raise a timeout. */
   suggestedFix: string;
@@ -186,6 +222,8 @@ export type TriageEntry = {
 export type TriageReport = {
   schemaVersion: 1;
   entries: TriageEntry[];
+  /** Present only when triage is run with `--history`. */
+  historySummary?: TriageHistorySummary;
   /** Present only when triage is run with `--timestamp`. */
   generatedAt?: string;
 };

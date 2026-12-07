@@ -13,6 +13,7 @@ Passed and skipped tests are omitted. A test that was expected to fail, and did 
 | schemaVersion | `1` | This document. |
 | entries | `TriageEntry[]` | One entry per failed or flaky test. Empty when every test passed or was skipped. |
 | generatedAt | `string`, optional | ISO time. Present only with `--timestamp`. |
+| historySummary | object, optional | Present only with `--history`. `newlyFlaky` and `fixed` are sorted test ids. A passed test is not an entry, so a fixed id is listed here and not in `entries`. |
 
 ## Entry
 
@@ -37,8 +38,14 @@ Passed and skipped tests are omitted. A test that was expected to fail, and did 
 | attempts.sameCommit | `boolean` | True when a pass and a fail share the same code. See [verdicts.md](verdicts.md). |
 | attempts.reruns | object, optional | Present when rerun attempts were merged. Keys are `repeat`, `isolated`, and `in-order`. A mode is present when it ran or when a command could not select the test. Each value has `total`, `failed`, and `passed`. `total` counts attempts that ran. `notRun`, when present, is the number of unselectable commands and is not part of `total`. |
 | observation | `string`, optional | `no flake observed in N runs` when every rerun attempt that ran passed. N is that number. An unselectable command is not included and does not block the sentence. Absent when no rerun ran, or a ran rerun did not pass. |
-| history.runsSeen | `number` | How many input records had this id. |
-| history.firstFailingCommit | `null` | Always null in this version. A later version can name the first failing commit. |
+| history.runsSeen | `number` | How many input records had this id in this command. |
+| history.firstFailingCommit | `string` or `null` | Null when `--history` was not used, or when no counted run has a commit SHA of 7 to 40 hex characters. Otherwise the SHA of the earliest counted run whose outcome was `flaky` or `failed`. |
+| history.historyRuns | `number`, optional | Counted runs in the history file. A skipped run is not counted. Present only with `--history`. |
+| history.flakeRuns | `number`, optional | Counted runs whose outcome was `flaky` or `failed`. Present only with `--history`. |
+| history.flakeRate | `number`, optional | `flakeRuns / historyRuns`, rounded to 4 decimal places. `0` when `historyRuns` is 0. Present only with `--history`. |
+| history.days | `number`, optional | Distinct `YYYY-MM-DD` days on counted runs. A run with no report clock counts as no day. Present only with `--history`. |
+| history.trend | `up`, `down`, or `flat`, optional | The older half of counted runs compared with the newer half. Fewer than 2 counted runs is `flat`. Present only with `--history`. |
+| history.signal | `newly-flaky`, `fixed`, or `null`, optional | `newly-flaky` when every earlier counted run passed and this run is `flaky` or `failed`. `fixed` when the previous counted run was `flaky` or `failed` and this run passed. Otherwise null. Present only with `--history`. |
 | suggestedFix | `string` | The fix template for the primary cause rule. It does not say to only raise a timeout. |
 | healProposal | object or `null` | Null when triage is run without `--heal`. With `--heal`, a dry-run proposal from qa-core-heal. See [heal-contract.md](heal-contract.md). |
 | nextStep | `string` | A sentence that contains a rerun command: `rerun --from <report> --only <id>`. The program in front of `rerun` is the one that started triage. `node` plus the script path is used when triage was started that way. The path is relative to the folder where triage ran, and it may begin with `..`. A program named `qa-core-flaky` is written as `npx qa-core-flaky`, because that works after the package is installed in the project. A script path that contains a home username is not printed, and the command uses `npx qa-core-flaky` instead. The id is the redacted id. The report path is redacted. When the report recorded a Playwright config, the sentence also contains `--config`. Paste the command from the folder where triage ran. That path is relative to that folder when the config file is inside it and the relative path has no username. It is the file name when the relative path would climb with `..` or contain a username. It is never `<home>`. The rerun looks up Playwright from the config file's folder and each parent folder, so a kit that holds `node_modules` can be triaged from its parent. When one run failed on every attempt and no rerun was merged, the sentence also says to triage several runs with the same `--commit` before relying on the verdict. That hint does not change the verdict. |

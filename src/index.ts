@@ -57,6 +57,8 @@ export type { HandoffDecision, HandoffGate, HandoffInput, HandoffMode } from './
 export { FINDING_REDACTION_RULES, redactFindingText } from './heal/redact.js';
 export { quoteFailingSelector } from './heal/selector.js';
 export type { BuildTriageOptions } from './report/json.js';
+export { applyHistory, renderHistory, updateHistoryFile } from './history/store.js';
+export type { HistoryFile, HistoryOutcome, HistoryRun, HistoryTest, HistoryUpdate } from './history/store.js';
 export { renderTriageMarkdown } from './report/markdown.js';
 export { renderTriageHtml, writeTriageHtml } from './report/html.js';
 export type { HtmlRenderOptions } from './report/html.js';
@@ -107,7 +109,11 @@ export type {
   TriageAttempts,
   TriageEntry,
   TriageHistory,
+  TriageHistorySummary,
   TriageReport,
+  FlakeSignal,
+  FlakeTrend,
+  TestHistoryStats,
   TriageReview,
   VerdictName,
   VerdictSignal,

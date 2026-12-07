@@ -121,6 +121,7 @@ If you press Ctrl+C during `triage --heal`, flaky stops heal and the browsers it
 - **Controlled reruns:** repeat, isolated and in-order modes; retries default to 0. See [docs/rerun.md](docs/rerun.md).
 - **Heal handoff:** a findings file for qa-core-heal, or `--heal` for a re-run-verified dry-run proposal. No patch is applied by flaky.
 - **CI exit codes:** triage exits 2 for entries by default, 0 for none; `--fail-on never` reports without failing; tool errors exit 1.
+- **History file:** `--history` keeps a JSON file of runs. Each test gets a flake rate, a trend, and a newly flaky or fixed signal. The same inputs write the same bytes.
 
 ---
 
@@ -202,6 +203,7 @@ No config file or model API key is required for parsing and triage. Commands tak
 | `--fail-on findings` / `--fail-on never` | triage exit-code policy |
 | `--test-timeout <ms>` | timeout used by the near-timeout cause rule |
 | `QA_CORE_HEAL_TIMEOUT_MS` | wait for the whole heal step, 180000 by default, up to 600000 |
+| `--history <file>` | JSON file of past runs. Triage updates it and adds a flake rate, a trend, and a newly flaky or fixed signal. Pass `--run-id` so a repeated CI run is a new row. The same reports and the same file write the same bytes. |
 
 Rerun flags and the safety bounds for `--times`, `--retries`, `--modes` and `--max-tests` are in [docs/rerun.md](docs/rerun.md).
 

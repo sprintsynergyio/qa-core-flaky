@@ -20,6 +20,7 @@ import { parseJunit } from './parsers/junit.js';
 import { parsePlaywrightJson } from './parsers/playwright-json.js';
 import { homeMarks, redactHomeText, runnableConfigPath } from './report-path.js';
 import { redactParseResult } from './redact.js';
+import { applyHistory, updateHistoryFile } from './history/store.js';
 import { writeReportPair } from './report/pair.js';
 import { executePlan, guardPipe, isStoppedRun } from './rerun/run.js';
 import { commandForInvocation, formatCap, planReruns } from './rerun/plan.js';
@@ -39,7 +40,7 @@ import { buildTriageReport, renderTriageJson } from './report/json.js';
  *   qa-core-flaky triage <report...> [--out-dir <dir>] [--json] [--html]
  *                     [--html-no-redact] [--heal-findings <file>]
  *                     [--fail-on findings|never] [--heal-findings <file>]
- *                     [--heal] [--timestamp] [--root <dir>]
+ *                     [--heal] [--timestamp] [--history <file>] [--root <dir>]
  *   qa-core-flaky rerun --from <report.json> [--times 5] [--retries <n>]
  *                     [--modes repeat,isolated] [--config <playwright.config>]
  *                     [--only <id>] [--max-tests 20] [--commit <sha>]
@@ -91,6 +92,12 @@ Options:
                               --apply, --yes, or --no-verify. A missing heal
                               leaves the proposal unavailable.
   --timestamp                 triage: include generatedAt. Output then changes every run
+  --history <file>            triage, rerun: read and update a JSON history file.
+                              Each test gets a flake rate, a trend, and a
+                              newly flaky or fixed signal. The same reports
+                              and the same file write the same bytes. A repeated
+                              run key replaces that run. Pass --run-id to keep
+                              each CI run. Skipped runs are not counted.
   --test-timeout <ms>         Test timeout for the near-timeout rule
   --root <dir>                JUnit: project root used to make paths relative.
                               Playwright JSON already stores config.rootDir, so
@@ -125,6 +132,7 @@ type FlagValues = {
   'heal-findings'?: string;
   heal?: boolean;
   timestamp?: boolean;
+  history?: string;
   'test-timeout'?: string;
   redact?: boolean;
   root?: string;
@@ -184,6 +192,7 @@ function run(args: readonly string[]): void | Promise<void> {
         'heal-findings': { type: 'string' },
         heal: { type: 'boolean' },
         timestamp: { type: 'boolean' },
+        history: { type: 'string' },
         'test-timeout': { type: 'string' },
         redact: { type: 'boolean' },
         root: { type: 'string' },
@@ -238,6 +247,7 @@ function run(args: readonly string[]): void | Promise<void> {
   if (values['out-dir'] !== undefined || values['fail-on'] !== undefined || values.timestamp === true) {
     fail('That option is only valid for triage');
   }
+  if (values.history !== undefined) fail('--history is only valid for triage and rerun');
 
   const format = readFormat(values.format);
   const text = readReport(reportPath);
@@ -330,7 +340,7 @@ async function runTriage(reportPaths: readonly string[], values: FlagValues): Pr
       fail(redactHomeText(oneLine(detail)));
     }
   }
-  const built = reportsFor(records, values, { testTimeoutMs, timestamp, healProposals });
+  const built = withHistory(records, values, reportsFor(records, values, { testTimeoutMs, timestamp, healProposals }));
   publishTriage(
     values,
     built.report,
@@ -403,11 +413,34 @@ async function runRerun(extra: readonly string[], values: FlagValues): Promise<v
       source: { ...record.source, configFile },
     }));
   }
-  const built = reportsFor(merged, values, {
-    testTimeoutMs: readTimeout(values['test-timeout']),
-    timestamp: values.timestamp === true ? new Date().toISOString() : undefined,
-  });
+  const built = withHistory(
+    merged,
+    values,
+    reportsFor(merged, values, {
+      testTimeoutMs: readTimeout(values['test-timeout']),
+      timestamp: values.timestamp === true ? new Date().toISOString() : undefined,
+    }),
+  );
   publishTriage(values, built.report, built.htmlReport, renderTriageJson(built.report), renderTriageMarkdown(built.report));
+}
+
+function withHistory(
+  records: readonly TestRecord[],
+  values: FlagValues,
+  built: { report: ReturnType<typeof buildTriageReport>; htmlReport: ReturnType<typeof buildTriageReport> },
+): { report: ReturnType<typeof buildTriageReport>; htmlReport: ReturnType<typeof buildTriageReport> } {
+  if (values.history === undefined) return built;
+  try {
+    const update = updateHistoryFile(values.history, records, process.cwd());
+    return {
+      report: applyHistory(built.report, update),
+      htmlReport: applyHistory(built.htmlReport, update),
+    };
+  } catch (error) {
+    if (error instanceof ExitRequest) throw error;
+    const detail = error instanceof Error ? error.message : 'Could not update the history file';
+    fail(redactHomeText(oneLine(detail)));
+  }
 }
 
 function assertHtmlFlags(values: FlagValues): void {
