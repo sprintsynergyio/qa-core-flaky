@@ -30,7 +30,9 @@ type PathKind = { kind: 'missing' } | { kind: 'regular' } | { kind: 'reject'; re
 /**
  * Write the patch files for one `--heal` run.
  * The directory is opened once. On Linux later reads and writes go through
- * that handle, so a swapped path is not followed. New files are written
+ * that handle, so a swapped path is not followed. macOS and Windows have no
+ * path that reaches a directory handle, so a path that no longer names the
+ * opened directory is refused and nothing is written. New files are written
  * before old names are deleted. A file is deleted only when its bytes match
  * the hash stored in the marker.
  */

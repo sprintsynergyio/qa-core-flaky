@@ -1,4 +1,4 @@
-import { spawn, type ChildProcess } from 'node:child_process';
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -692,8 +692,9 @@ function defaultRunner(
  * Signal one spawned child, then every descendant.
  * Descendants are collected before the signal. Each one is signaled, and so
  * is its process group, so a grandchild that called setsid still stops.
- * On macOS and Windows the proc walk is empty, and only this child's group
- * is signaled, which is the same cleanup the rerun path uses there.
+ * Linux reads the parent ids from /proc. macOS and other POSIX systems read
+ * them from `ps -A -o pid= -o ppid=`, because they have no /proc. Windows
+ * uses `taskkill /T` instead.
  * pid 1 and a negative broadcast are not this child. `kill(-1)` signals every process.
  * A caller-supplied pid may not be the spawned child, and walking it would
  * signal unrelated processes.
@@ -754,28 +755,8 @@ function signalPid(pid: number, signal: NodeJS.Signals): void {
 }
 
 function descendantPids(root: number): number[] {
-  if (process.platform !== 'linux') return [];
-  const children = new Map<number, number[]>();
-  let names: string[];
-  try {
-    names = fs.readdirSync('/proc');
-  } catch {
-    return [];
-  }
-  for (const name of names) {
-    if (!/^\d+$/.test(name)) continue;
-    const id = Number(name);
-    try {
-      const text = fs.readFileSync(`/proc/${name}/status`, 'utf8');
-      const match = /^PPid:\s+(\d+)/m.exec(text);
-      const parent = match ? Number(match[1]) : 0;
-      const list = children.get(parent) ?? [];
-      list.push(id);
-      children.set(parent, list);
-    } catch {
-      // The process exited while we were reading.
-    }
-  }
+  if (process.platform === 'win32') return [];
+  const children = process.platform === 'linux' ? procChildren() : psChildren();
   const out: number[] = [];
   const stack = [...(children.get(root) ?? [])];
   const seen = new Set<number>();
@@ -787,6 +768,53 @@ function descendantPids(root: number): number[] {
     stack.push(...(children.get(next) ?? []));
   }
   return out;
+}
+
+function addChild(children: Map<number, number[]>, parent: number, id: number): void {
+  const list = children.get(parent) ?? [];
+  list.push(id);
+  children.set(parent, list);
+}
+
+/** Parent ids from /proc on Linux. */
+function procChildren(): Map<number, number[]> {
+  const children = new Map<number, number[]>();
+  let names: string[];
+  try {
+    names = fs.readdirSync('/proc');
+  } catch {
+    return children;
+  }
+  for (const name of names) {
+    if (!/^\d+$/.test(name)) continue;
+    try {
+      const text = fs.readFileSync(`/proc/${name}/status`, 'utf8');
+      const match = /^PPid:\s+(\d+)/m.exec(text);
+      addChild(children, match ? Number(match[1]) : 0, Number(name));
+    } catch {
+      // The process exited while we were reading.
+    }
+  }
+  return children;
+}
+
+/** Parent ids from `ps` on macOS and other POSIX systems without /proc. */
+function psChildren(): Map<number, number[]> {
+  const children = new Map<number, number[]>();
+  let stdout = '';
+  try {
+    const listed = spawnSync('ps', ['-A', '-o', 'pid=', '-o', 'ppid='], { encoding: 'utf8', timeout: 5000 });
+    if (listed.status !== 0 || typeof listed.stdout !== 'string') return children;
+    stdout = listed.stdout;
+  } catch {
+    return children;
+  }
+  for (const line of stdout.split('\n')) {
+    const match = /^\s*(\d+)\s+(\d+)\s*$/.exec(line);
+    if (!match) continue;
+    addChild(children, Number(match[2]), Number(match[1]));
+  }
+  return children;
 }
 
 function groupAlive(pid: number): boolean {

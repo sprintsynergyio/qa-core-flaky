@@ -958,6 +958,27 @@ test('an extended root and a bare climb hide the other user', (t) => {
   assert.equal(junitTriage.stdout.includes('zeve'), false, junitTriage.stdout);
 });
 
+test('a config path through a symlinked folder is still relative to the triage folder', (t) => {
+  // macOS: os.tmpdir() is under /var, and process.cwd() returns /private/var.
+  const real = fs.mkdtempSync(path.join(os.tmpdir(), 'qa-core-flaky-real-'));
+  const link = `${real}-link`;
+  t.after(() => {
+    fs.rmSync(link, { force: true });
+    fs.rmSync(real, { recursive: true, force: true });
+  });
+  fs.mkdirSync(path.join(real, 'kit'));
+  fs.writeFileSync(path.join(real, 'kit', 'playwright.config.ts'), 'export default {};\n');
+  fs.symlinkSync(real, link, 'dir');
+  const viaLink = path.join(link, 'kit', 'playwright.config.ts');
+  const viaReal = path.join(real, 'kit', 'playwright.config.ts');
+  assert.equal(runnableConfigPath(viaLink, real), 'kit/playwright.config.ts');
+  assert.equal(runnableConfigPath(viaReal, link), 'kit/playwright.config.ts');
+  assert.equal(runnableConfigPath(viaLink, path.join(real, 'kit')), 'playwright.config.ts');
+  const other = fs.mkdtempSync(path.join(os.tmpdir(), 'qa-core-flaky-other-'));
+  t.after(() => fs.rmSync(other, { recursive: true, force: true }));
+  assert.equal(runnableConfigPath(viaLink, other), 'playwright.config.ts');
+});
+
 test('the printed config path runs from the folder where triage ran', { timeout: 240000 }, () => {
   const parent = fs.mkdtempSync(path.join(os.tmpdir(), 'qa-core-flaky-paste-'));
   const kit = path.join(parent, 'saucedemo-flaky-kit');

@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 /**
  * Report paths stored on a record stay relative when they can be.
  *
@@ -1250,17 +1251,37 @@ export function runnableConfigPath(configFile: string, baseDir?: string): string
     return redactHomeText(normalized) === normalized ? normalized : baseName;
   }
   const base = baseDir ? stripTrailingSlash(normalizeSlashes(baseDir)) : undefined;
-  if (base && isAbsolutePath(base) && normalized.startsWith(`${base}/`)) {
-    const relative = normalized.slice(base.length + 1);
-    if (
-      relative.length > 0 &&
-      !relative.split('/').includes('..') &&
-      safeConfigRelative(normalized, relative)
-    ) {
-      return relative;
-    }
+  if (base && isAbsolutePath(base)) {
+    const relative = configRelative(normalized, base) ?? configRelative(...realPair(configFile, baseDir as string));
+    if (relative !== undefined) return relative;
   }
   return baseName;
+}
+
+function configRelative(config: string | undefined, base: string | undefined): string | undefined {
+  if (!config || !base || !config.startsWith(`${base}/`)) return undefined;
+  const relative = config.slice(base.length + 1);
+  if (relative.length > 0 && !relative.split('/').includes('..') && safeConfigRelative(config, relative)) {
+    return relative;
+  }
+  return undefined;
+}
+
+/**
+ * Both paths with links resolved, when both exist on this machine.
+ * On macOS `os.tmpdir()` and many project paths start with `/var` or `/tmp`,
+ * while `process.cwd()` returns `/private/var` or `/private/tmp`. A report can
+ * hold either spelling, so the string check alone can miss a config that is
+ * inside the folder where triage ran.
+ */
+function realPair(configFile: string, baseDir: string): [string | undefined, string | undefined] {
+  try {
+    const config = stripTrailingSlash(normalizeSlashes(fs.realpathSync.native(configFile)));
+    const base = stripTrailingSlash(normalizeSlashes(fs.realpathSync.native(baseDir)));
+    return [config, base];
+  } catch {
+    return [undefined, undefined];
+  }
 }
 
 function safeConfigRelative(absolute: string, relative: string): boolean {
