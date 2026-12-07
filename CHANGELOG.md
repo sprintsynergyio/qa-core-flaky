@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **Fixed:** README and package.json links that still named the previous GitHub org, the previous X account, or the previous LinkedIn path now use `sprintsynergyio` and `sardar-usman`. The five image and clone links from the 0.1.2 npm README already point at `github.com/sprintsynergyio`. The X links point at `@sprintsynergyio`. The contributor URL is `https://linkedin.com/in/sardar-usman`. The next npm publish does not carry the old links.
+- **Added:** A GitHub Action at `.github/actions/triage` runs triage on a pull request report and posts one comment. The comment starts with a marker. The next run updates that comment instead of adding another. `fail-on` defaults to `findings`, which exits 2 when the report has entries. A GitHub error exits 1.
 - **Added:** `triage` and `rerun` take `--history <file>`. The file records each run. A repeated run key replaces that run, so running the same reports twice writes the same bytes. Each flagged test gets a flake rate, a day count when the report has a clock, a trend (`up`, `down`, or `flat`), and a `newly-flaky` or `fixed` signal. The HTML and Markdown reports show the trend. A fixed test is listed even though it passed. Skipped runs are not counted. A history file that is not schema version 1, is not JSON, or is not a regular file makes the command exit 1.
 
 ## 0.1.2 - 2026-11-03
