@@ -20,6 +20,12 @@ export function renderTriageMarkdown(report: TriageReport, options: MarkdownRend
     lines.push('| none | none | none | none |');
   }
   lines.push('');
+  if (report.historySummary) {
+    lines.push('## History', '');
+    lines.push(`Newly flaky: ${nameList(report.historySummary.newlyFlaky)}`);
+    lines.push(`Fixed: ${nameList(report.historySummary.fixed)}`);
+    lines.push('');
+  }
   for (const entry of report.entries) {
     lines.push(...renderEntry(entry, options.externalPatches === true), '');
   }
@@ -57,6 +63,8 @@ function renderEntry(entry: TriageEntry, externalPatches: boolean): string[] {
   const rerunLine = formatReruns(entry.attempts.reruns);
   if (rerunLine) lines.push(rerunLine);
   if (entry.observation) lines.push(entry.observation);
+  const historyLine = historyText(entry);
+  if (historyLine) lines.push('', '### History', '', historyLine);
   lines.push('', '### Signals', '');
   if (entry.signals.length === 0) {
     lines.push('No signal recorded.');
@@ -93,6 +101,24 @@ function renderProposal(entry: TriageEntry, externalPatches: boolean): string[] 
   }
   if (proposal.applyCommand) lines.push('', `Apply by hand: \`${proposal.applyCommand.replaceAll('`', "'")}\``);
   return lines;
+}
+
+function nameList(ids: readonly string[]): string {
+  return ids.length === 0 ? 'none' : ids.map((id) => cell(id)).join(', ');
+}
+
+function historyText(entry: TriageEntry): string {
+  const history = entry.history;
+  if (history?.historyRuns === undefined || history.flakeRuns === undefined || history.days === undefined || !history.trend) {
+    return '';
+  }
+  const days = history.days === 0 ? '' : ` over ${history.days} ${history.days === 1 ? 'day' : 'days'}`;
+  const signal = history.signal === 'newly-flaky' ? ' Newly flaky.' : history.signal === 'fixed' ? ' Fixed.' : '';
+  const commit =
+    history.firstFailingCommit && /^[0-9a-fA-F]{7,40}$/.test(history.firstFailingCommit)
+      ? ` First failing commit: ${history.firstFailingCommit}.`
+      : '';
+  return `Flake rate ${history.flakeRuns} of ${history.historyRuns} runs${days}. Trend ${history.trend}.${signal}${commit}`;
 }
 
 function formatReruns(reruns: TriageEntry['attempts']['reruns']): string | undefined {
