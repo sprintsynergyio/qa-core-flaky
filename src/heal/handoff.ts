@@ -66,11 +66,16 @@ export function decideHandoff(input: HandoffInput): HandoffDecision {
   const strategy = strategyFor(primaryRuleId);
   const slowLoad = input.ruleIds.includes('TIM-SLOW-LOAD');
   const evidence = input.evidence.some((line) => line.trim().length > 0);
+  const locatorRule = input.ruleIds.find((ruleId) => LOCATOR_RULES.has(ruleId));
+  // A flaky test whose error is a locator miss is handed to heal even when a
+  // slow load also matched. Heal refuses a locator handoff when any gate
+  // failed, so those gates pass here. A likely real bug stays none.
+  const flakyLocator = input.verdict === 'flaky' && locatorRule !== undefined && evidence;
   const gates: HandoffGate[] = [
     { name: 'verdict-not-likely-real-bug', passed: input.verdict !== 'likely-real-bug' },
     { name: 'verdict-not-environment-issue', passed: input.verdict !== 'environment-issue' },
-    { name: 'no-slow-load-signal', passed: !slowLoad },
-    { name: 'rule-has-fix-strategy', passed: strategy !== 'refuse' },
+    { name: 'no-slow-load-signal', passed: !slowLoad || flakyLocator },
+    { name: 'rule-has-fix-strategy', passed: strategy !== 'refuse' || flakyLocator },
     { name: 'evidence-present', passed: evidence },
   ];
   const verdictOk = gates[0]?.passed === true && gates[1]?.passed === true;
@@ -78,12 +83,13 @@ export function decideHandoff(input: HandoffInput): HandoffDecision {
   const evidenceOk = gates[4]?.passed === true;
 
   let mode: HandoffMode = 'none';
-  if (verdictOk && evidenceOk && strategy === 'locator' && slowOk) mode = 'locator';
+  if (verdictOk && flakyLocator) mode = 'locator';
+  else if (verdictOk && evidenceOk && strategy === 'locator' && slowOk) mode = 'locator';
   else if (verdictOk && evidenceOk && strategy === 'suggest') mode = 'suggest';
 
   return {
     mode,
-    reason: clip(reasonFor(mode, input.verdict, primaryRuleId, strategy, slowOk, evidenceOk)),
+    reason: clip(reasonFor(mode, input.verdict, primaryRuleId, strategy, slowOk, evidenceOk, flakyLocator, locatorRule, slowLoad)),
     gates,
   };
 }
@@ -101,12 +107,19 @@ function reasonFor(
   strategy: 'locator' | 'suggest' | 'refuse',
   slowOk: boolean,
   evidenceOk: boolean,
+  flakyLocator = false,
+  locatorRule?: string,
+  slowLoad = false,
 ): string {
   if (verdict === 'likely-real-bug') {
     return 'Verdict is likely-real-bug. Heal must not change this test.';
   }
   if (verdict === 'environment-issue') {
     return 'Verdict is environment-issue. Heal must not change this test.';
+  }
+  if (mode === 'locator' && flakyLocator) {
+    const slow = slowLoad ? ' A slow load signal is also present.' : '';
+    return `Flaky locator failure ${locatorRule ?? primaryRuleId} is handed to qa-core-heal.${slow} Heal still has to verify any change before it proposes one.`;
   }
   if (mode === 'locator') {
     return `Selector rule ${primaryRuleId} can be handed to heal. The verdict is not a likely real bug or an environment issue, and there is no slow load signal.`;
