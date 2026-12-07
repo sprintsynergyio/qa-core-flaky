@@ -119,7 +119,7 @@ If you press Ctrl+C during `triage --heal`, flaky stops heal and the browsers it
 - **Triage across reports:** one verdict per test id, with duplicate report handling and same-code pass/fail signals. See [docs/verdicts.md](docs/verdicts.md).
 - **Self-contained HTML:** `--html` writes one file, with no network calls or external assets. See [HTML Report](#html-report).
 - **Controlled reruns:** repeat, isolated and in-order modes; retries default to 0. See [docs/rerun.md](docs/rerun.md).
-- **Heal handoff:** a findings file for qa-core-heal, or `--heal` for a re-run-verified dry-run proposal. No patch is applied by flaky.
+- **Heal handoff:** a findings file for qa-core-heal, or `--heal` for a re-run-verified dry-run proposal. A flaky locator failure is handed to heal as `locator`. No patch is applied by flaky.
 - **CI exit codes:** triage exits 2 for entries by default, 0 for none; `--fail-on never` reports without failing; tool errors exit 1.
 - **History file:** `--history` keeps a JSON file of runs. Each test gets a flake rate, a trend, and a newly flaky or fixed signal. The same inputs write the same bytes.
 

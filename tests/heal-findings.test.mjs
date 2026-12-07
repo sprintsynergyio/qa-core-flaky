@@ -28,6 +28,25 @@ const goldenJson = 'fixtures/reports/golden/heal-findings-saucedemo.json';
 const goldenJunit = 'fixtures/reports/golden/heal-findings-saucedemo-junit.json';
 
 const LOCATOR_RULES = ['SEL-NOTFOUND', 'SEL-UNRESOLVED', 'SEL-ZERO'];
+
+function flakyLocatorInput() {
+  return {
+    verdict: 'flaky',
+    primaryRuleId: 'TIM-SLOW-LOAD',
+    ruleIds: ['TIM-SLOW-LOAD', 'SEL-NOTFOUND'],
+    evidence: ['Error: element(s) not found'],
+  };
+}
+
+/**
+ * The same check qa-core-heal uses before it runs a finding.
+ * A locator handoff with a failed gate is not run. A likely real bug is not run.
+ */
+function healWouldRun(handoff, verdict) {
+  if (handoff.mode !== 'locator') return false;
+  if (verdict === 'likely-real-bug' || verdict === 'environment-issue') return false;
+  return handoff.gates.every((gate) => gate.passed);
+}
 const SUGGEST_RULES = [
   'SEL-STRICT',
   'TIM-EXPECT-TIMEOUT',
@@ -144,6 +163,20 @@ test('the five gates and every cause rule choose the handoff from the table', ()
   assert.equal(slow.mode, 'none');
   assert.equal(slow.gates[2].passed, false);
   assert.match(slow.reason, /slow load/);
+
+  const flakyLocator = decideHandoff({
+    verdict: 'flaky',
+    primaryRuleId: 'TIM-SLOW-LOAD',
+    ruleIds: ['TIM-SLOW-LOAD', 'SEL-NOTFOUND'],
+    evidence: ['Error: element(s) not found'],
+  });
+  assert.equal(flakyLocator.mode, 'locator');
+  assert.equal(flakyLocator.gates.every((gate) => gate.passed), true);
+  assert.match(flakyLocator.reason, /handed to qa-core-heal/);
+  assert.equal(healWouldRun(flakyLocator, 'flaky'), true);
+  const stillBug = decideHandoff({ ...flakyLocatorInput(), verdict: 'likely-real-bug' });
+  assert.equal(stillBug.mode, 'none');
+  assert.equal(healWouldRun(stillBug, 'likely-real-bug'), false);
 
   const noStrategy = decideHandoff({ ...open, primaryRuleId: 'TIM-NEAR-TIMEOUT', ruleIds: ['TIM-NEAR-TIMEOUT'] });
   assert.equal(noStrategy.mode, 'none');
@@ -296,8 +329,18 @@ test('gate results from a built report match the verdict and the cause', () => {
     { reports: ['a.json'], version: '0.0.1' },
   );
   assert.equal(slowDoc.findings[0].verdict, 'flaky');
-  assert.equal(slowDoc.findings[0].handoff.mode === 'locator', false);
-  assert.equal(slowDoc.findings[0].handoff.gates.find((gate) => gate.name === 'no-slow-load-signal').passed, false);
+  assert.equal(slowDoc.findings[0].handoff.mode, 'locator');
+  assert.equal(slowDoc.findings[0].handoff.gates.every((gate) => gate.passed), true);
+  assert.equal(healWouldRun(slowDoc.findings[0].handoff, slowDoc.findings[0].verdict), true);
+  const navigation = 'page.goto: Timeout 15000ms exceeded.\nnavigating to "https://example.test/", waiting until "load"\n';
+  const navDoc = buildHealFindings(parseReport([spec('slow nav', [failed(navigation), passed(1)])]), {
+    reports: ['a.json'],
+    version: '0.0.1',
+  });
+  assert.equal(navDoc.findings[0].verdict, 'flaky');
+  assert.equal(navDoc.findings[0].handoff.mode, 'suggest');
+  assert.equal(navDoc.findings[0].handoff.gates.find((gate) => gate.name === 'no-slow-load-signal').passed, false);
+  assert.equal(healWouldRun(navDoc.findings[0].handoff, navDoc.findings[0].verdict), false);
 
   const net = 'Error: page.goto: net::ERR_CONNECTION_REFUSED at http://127.0.0.1:9/\n';
   const envDoc = buildHealFindings(

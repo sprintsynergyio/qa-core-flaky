@@ -158,8 +158,8 @@ Every row records the same five gates, in this order.
 | --- | --- |
 | verdict-not-likely-real-bug | The verdict is not `likely-real-bug`. |
 | verdict-not-environment-issue | The verdict is not `environment-issue`. |
-| no-slow-load-signal | No cause on that test includes `TIM-SLOW-LOAD`. |
-| rule-has-fix-strategy | The primary rule is a locator rule or a suggestion rule in the table below. |
+| no-slow-load-signal | No cause on that test includes `TIM-SLOW-LOAD`, or the verdict is `flaky` and a locator rule also matched. |
+| rule-has-fix-strategy | The primary rule is a locator rule or a suggestion rule in the table below, or the verdict is `flaky` and a locator rule also matched. |
 | evidence-present | At least one cause evidence line is non-empty after redaction. |
 
 The note "The report has no error text for these attempts." is not quoted evidence. A `DATA-ORDER` line produced by the order check does count, because it is stored on the cause.
@@ -174,11 +174,13 @@ Otherwise:
 
 | Mode | When |
 | --- | --- |
-| locator | The primary rule is `SEL-NOTFOUND`, `SEL-UNRESOLVED`, or `SEL-ZERO`, the slow load gate passed, and there is quoted evidence. |
-| suggest | The primary rule is a suggestion rule in the table below, and there is quoted evidence. The slow load gate does not block this mode. |
-| none | The primary rule is a refuse rule, a locator rule was blocked by a slow load signal, or there is no quoted evidence. |
+| locator | The primary rule is `SEL-NOTFOUND`, `SEL-UNRESOLVED`, or `SEL-ZERO`, the slow load gate passed, and there is quoted evidence. A `flaky` verdict is also `locator` when one of those three rules matched, even if the primary rule is something else and `TIM-SLOW-LOAD` matched. |
+| suggest | The primary rule is a suggestion rule in the table below, and there is quoted evidence. The slow load gate does not block this mode. A flaky locator failure above is `locator`, not `suggest`. |
+| none | The primary rule is a refuse rule, a locator rule was blocked by a slow load signal on a verdict that is not `flaky`, or there is no quoted evidence. |
 
-`TIM-SLOW-LOAD` is a suggestion rule. The slow load gate records a failure when that rule matched, and it stops a locator handoff. It does not turn the `TIM-SLOW-LOAD` suggestion off. A selector miss that also has `TIM-SLOW-LOAD` is not a locator handoff.
+`TIM-SLOW-LOAD` is a suggestion rule. The slow load gate records a failure when that rule matched, and it stops a locator handoff, with one exception. A selector miss that also has `TIM-SLOW-LOAD` is not a locator handoff when the verdict is not `flaky`.
+
+A `flaky` verdict whose rules include `SEL-NOTFOUND`, `SEL-UNRESOLVED`, or `SEL-ZERO` is a locator handoff even when `TIM-SLOW-LOAD` also matched. The slow-load gate and the strategy gate are recorded as passed for that row. qa-core-heal refuses a locator handoff when any gate failed, so this is what lets heal run the test. The causes still list the slow load. Heal re-runs the one test and proposes a change only when it can verify one. A failure that is not a locator, or that passes on the retry heal runs, is refused or returned as nothing to heal. A `likely-real-bug` or `environment-issue` verdict stays `none`. Flaky writes the findings file. Heal reads it. This tool does not ask heal to decide the handoff.
 
 The reason is one short sentence, at most 300 characters. It names the verdict or the rule that decided the mode.
 
