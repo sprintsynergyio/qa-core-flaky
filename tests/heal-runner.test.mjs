@@ -1017,20 +1017,30 @@ test('a swapped patch directory does not receive the files', (t) => {
     path.join(folder, '.qa-core-flaky'),
     `qa-core-flaky\n${oldName} ${patchHash(oldBody)}\n`,
   );
-  writeHealPatchFiles({
-    dir,
-    planned: [{ name: 'cccccccccccc.diff', body: 'new\n' }],
-    beforeWrite() {
-      fs.renameSync(folder, path.join(dir, 'h-real'));
-      fs.symlinkSync(outside, folder);
-    },
-  });
-  assert.equal(fs.readFileSync(path.join(dir, 'h-real', 'cccccccccccc.diff'), 'utf8'), 'new\n');
+  const write = () =>
+    writeHealPatchFiles({
+      dir,
+      planned: [{ name: 'cccccccccccc.diff', body: 'new\n' }],
+      beforeWrite() {
+        fs.renameSync(folder, path.join(dir, 'h-real'));
+        fs.symlinkSync(outside, folder);
+      },
+    });
+  if (process.platform === 'linux') {
+    // Linux writes through /proc/self/fd, so the files land in the opened folder.
+    write();
+    assert.equal(fs.readFileSync(path.join(dir, 'h-real', 'cccccccccccc.diff'), 'utf8'), 'new\n');
+    assert.equal(fs.existsSync(path.join(dir, 'h-real', oldName)), false);
+    assert.match(fs.readFileSync(path.join(dir, 'h-real', '.qa-core-flaky'), 'utf8'), /cccccccccccc\.diff/);
+  } else {
+    // macOS and Windows cannot write through a directory handle, so the swap is refused.
+    assert.throws(write, { name: 'PatchWriteError', message: /changed before the write/ });
+    assert.equal(fs.existsSync(path.join(dir, 'h-real', 'cccccccccccc.diff')), false);
+    assert.equal(fs.readFileSync(path.join(dir, 'h-real', oldName), 'utf8'), oldBody);
+  }
   assert.equal(fs.existsSync(path.join(outside, 'cccccccccccc.diff')), false);
   assert.equal(fs.existsSync(path.join(outside, '.qa-core-flaky')), false);
   assert.equal(fs.readFileSync(path.join(outside, 'aaaaaaaaaaaa.diff'), 'utf8'), 'outside-keep\n');
-  assert.equal(fs.existsSync(path.join(dir, 'h-real', oldName)), false);
-  assert.match(fs.readFileSync(path.join(dir, 'h-real', '.qa-core-flaky'), 'utf8'), /cccccccccccc\.diff/);
 });
 
 test('a failed patch write leaves the new file in the marker and keeps the old file', (t) => {
@@ -1161,7 +1171,10 @@ test('a symlinked parent and a hard link cannot be the findings file', (t) => {
   assert.equal(fs.readFileSync(hard, 'utf8'), fs.readFileSync(path.join(out, 'triage.md'), 'utf8'));
 
   const folded = path.join(out, 'TRIAGE.json');
-  assert.equal(findingsPathIsTriageOutput(folded, out, 'linux'), false);
+  // On a case-insensitive volume (the macOS default) TRIAGE.json opens
+  // triage.json, so the same-inode check must match even without name folding.
+  const sameFileOnDisk = fs.existsSync(folded);
+  assert.equal(findingsPathIsTriageOutput(folded, out, 'linux'), sameFileOnDisk);
   assert.equal(findingsPathIsTriageOutput(folded, out, 'darwin'), true);
   assert.equal(findingsPathIsTriageOutput(folded, out, 'win32'), true);
   assert.equal(findingsPathIsTriageOutput(hard, out), true);
