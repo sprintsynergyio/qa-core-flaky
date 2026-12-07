@@ -143,7 +143,7 @@ There is no model call in the verdict engine. The decision rows, in order, are i
 
 ## Status
 
-Version 0.1.2. The commands are `parse`, `causes`, `triage`, and `rerun`.
+Version 0.2.0. The commands are `parse`, `causes`, `triage`, and `rerun`.
 
 ## Model
 
